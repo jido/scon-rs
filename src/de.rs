@@ -565,7 +565,8 @@ impl<'de, R: Read<'de>> Deserializer<R> {
 
     fn parse_integer_or_inf(&mut self, positive: bool) -> Result<ParserNumber> {
         if tri!(self.peek_or_null()) == b'#' {
-            Ok(ParserNumber::F64(f64::INFINITY))
+            self.eat_char();
+            Ok(ParserNumber::F64(if positive {f64::INFINITY} else {f64::NEG_INFINITY}))
         } else {
             self.parse_integer(positive)
         }
@@ -1072,6 +1073,16 @@ impl<'de, R: Read<'de>> Deserializer<R> {
             }
         }
         Ok(ParserNumber::String(buf))
+    }
+
+    #[cfg(feature = "arbitrary_precision")]
+    fn parse_any_number_or_inf(&mut self, positive: bool) -> Result<ParserNumber> {
+        if tri!(self.peek_or_null()) == b'#' {
+            self.eat_char();
+            Ok(ParserNumber::F64(if positive {f64::INFINITY} else {f64::NEG_INFINITY}))
+        } else {
+            self.parse_any_number(positive)
+        }
     }
 
     #[cfg(feature = "arbitrary_precision")]

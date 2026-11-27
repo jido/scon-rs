@@ -1,6 +1,6 @@
 [package]
 name = "serde_scon"
-version = "0.0.1"
+version = "0.0.2"
 categories = ["encoding", "parser-implementations", "no-std"]
 description = "A Scon serialization file format"
 documentation = "https://docs.rs/serde_json"

@@ -133,13 +133,17 @@ impl Number {
             N::PosInt(_) | N::NegInt(_) => false,
         }
         #[cfg(feature = "arbitrary_precision")]
-        {
-            for c in self.n.chars() {
-                if c == '.' || c == 'e' || c == 'E' {
-                    return self.n.parse::<f64>();
+        match &self.n {
+            nil if nil.is_empty() => true,
+            inf if (inf == "+#" || inf == "-#") => true,
+            n => {
+                for c in n.chars() {
+                    if c == '.' || c == 'e' || c == 'E' {
+                        return n.parse::<f64>().is_ok_and(f64::is_finite);
+                    }
                 }
+                false
             }
-            false
         }
     }
 
@@ -186,11 +190,33 @@ impl Number {
             N::NaN => Some(f64::NAN),
         }
         #[cfg(feature = "arbitrary_precision")]
-        self.n.parse::<f64>().ok().filter(|float| float.is_finite())
+        match &self.n {
+            nil if nil.is_empty() => Some(f64::NAN),
+            inf if inf == "+#" => Some(f64::INFINITY),
+            ninf if ninf == "-#" => Some(f64::NEG_INFINITY),
+            _ => self.n.parse::<f64>().ok().filter(|float| float.is_finite()),
+        }
+    }
+    
+    #[cfg(feature = "arbitrary_precision")]
+    /// Represents the number as f64 if it matches after a round-trip or
+    /// None otherwise.
+    pub fn as_f64_lossless(&self) -> Option<f64> {
+        match self.as_f64() {
+            Some(f) if f.is_finite() => {
+                if f == 0.0 && f.is_sign_negative() {
+                    Some(f)
+                } else if zmij::Buffer::new().format_finite(f) == self.n {
+                    Some(f)
+                } else {
+                    None
+                }
+            }
+            other => other,
+        }
     }
 
-    /// Converts a `f64` to a `Number`. Infinite or NaN values are not supported
-    /// in arbitrary precision.
+    /// Converts a `f64` to a `Number`, including infinite or NaN values.
     ///
     /// ```
     /// # use serde_scon::Number;
@@ -201,21 +227,24 @@ impl Number {
     /// ```
     pub fn from_f64(f: f64) -> Option<Number> {
         #[cfg(not(feature = "arbitrary_precision"))]
-        {
-            let n = if f.is_infinite() {
-                if f > 0.0 {N::Infinity} else {N::NegInfinity}
-            }
-            else if f.is_nan() {N::NaN}
-            else {N::Float(f)};
-            Some(Number { n })
-        }
-        #[cfg(feature = "arbitrary_precision")]
-        if f.is_finite() {
-            let n = zmij::Buffer::new().format_finite(f).to_owned();
-            Some(Number { n })
+        let n = if f.is_infinite() {
+            if f > 0.0 {N::Infinity} else {N::NegInfinity}
+        } else if f.is_nan() {
+            N::NaN
         } else {
-            None
-        }
+            N::Float(f)
+        };
+        
+        #[cfg(feature = "arbitrary_precision")]
+        let n = if f.is_infinite() {
+            if f > 0.0 {"+#".to_owned()} else {"-#".to_owned()}
+        } else if f.is_nan() {
+            String::default()
+        } else {
+            zmij::Buffer::new().format_finite(f).to_owned()
+        };
+        
+        Some(Number { n })
     }
 
     /// If the `Number` is an integer, represent it as i128 if possible. Returns
@@ -340,26 +369,52 @@ impl Number {
             N::NaN => Some(f32::NAN),
         }
         #[cfg(feature = "arbitrary_precision")]
-        self.n.parse::<f32>().ok().filter(|float| float.is_finite())
+        match &self.n {
+            nil if nil.is_empty() => Some(f32::NAN),
+            inf if inf == "+#" => Some(f32::INFINITY),
+            ninf if ninf == "-#" => Some(f32::NEG_INFINITY),
+            _ => self.n.parse::<f32>().ok().filter(|float| float.is_finite()),
+        }
+    }
+
+    #[cfg(feature = "arbitrary_precision")]
+    /// Represents the number as f32 if it matches after a round-trip or
+    /// None otherwise.
+    pub fn as_f32_lossless(&self) -> Option<f32> {
+        match self.as_f32() {
+            Some(f) if f.is_finite() => {
+                if f == 0.0 && f.is_sign_negative() {
+                    Some(f)
+                } else if zmij::Buffer::new().format_finite(f) == self.n {
+                    Some(f)
+                } else {
+                    None
+                }
+            }
+            other => other,
+        }
     }
 
     pub(crate) fn from_f32(f: f32) -> Option<Number> {
         #[cfg(not(feature = "arbitrary_precision"))]
-        {
-            let n = if f.is_infinite() {
-                if f > 0.0 {N::Infinity} else {N::NegInfinity}
-            }
-            else if f.is_nan() {N::NaN}
-            else {N::Float(f as f64)};
-            Some(Number { n })
-        }
-        #[cfg(feature = "arbitrary_precision")]
-        if f.is_finite() {
-            let n = zmij::Buffer::new().format_finite(f).to_owned();
-            Some(Number { n })
+        let n = if f.is_infinite() {
+            if f > 0.0 {N::Infinity} else {N::NegInfinity}
+        } else if f.is_nan() {
+            N::NaN
         } else {
-            None
-        }
+            N::Float(f as f64)
+        };
+
+        #[cfg(feature = "arbitrary_precision")]
+        let n = if f.is_infinite() {
+            if f > 0.0 {"+#".to_owned()} else {"-#".to_owned()}
+        } else if f.is_nan() {
+            String::default()
+        } else {
+            zmij::Buffer::new().format_finite(f).to_owned()
+        };
+        
+        Some(Number { n })
     }
 }
 
@@ -392,7 +447,12 @@ impl Display for Number {
 
     #[cfg(feature = "arbitrary_precision")]
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        Display::fmt(&self.n, formatter)
+        match &self.n {
+            nil if nil.is_empty() => formatter.write_str("nan"),
+            inf if inf == "+#" => formatter.write_str("inf"),
+            ninf if ninf == "-#" => formatter.write_str("-inf"),
+            _ => Display::fmt(&self.n, formatter)
+        }
     }
 }
 
@@ -597,10 +657,8 @@ macro_rules! deserialize_any {
                 return visitor.visit_u128(u);
             } else if let Some(i) = self.as_i128() {
                 return visitor.visit_i128(i);
-            } else if let Some(f) = self.as_f64() {
-                if zmij::Buffer::new().format_finite(f) == self.n {
-                    return visitor.visit_f64(f);
-                }
+            } else if let Some(f) = self.as_f64_lossless() {
+                return visitor.visit_f64(f);
             }
 
             visitor.visit_map(NumberDeserializer {
@@ -631,9 +689,30 @@ macro_rules! deserialize_number {
         #[cfg(feature = "arbitrary_precision")]
         fn $deserialize<V>(self, visitor: V) -> Result<V::Value, Error>
         where
-            V: de::Visitor<'de>,
+            V: Visitor<'de>,
         {
             visitor.$visit(tri!(self.n.parse().map_err(|_| invalid_number())))
+        }
+    };
+    
+    ($deserialize:ident => $visit:ident => $method:ident) => {
+        #[cfg(not(feature = "arbitrary_precision"))]
+        fn $deserialize<V>(self, visitor: V) -> Result<V::Value, Error>
+        where
+            V: Visitor<'de>,
+        {
+            self.deserialize_any(visitor)
+        }
+
+        #[cfg(feature = "arbitrary_precision")]
+        fn $deserialize<V>(self, visitor: V) -> Result<V::Value, Error>
+        where
+            V: de::Visitor<'de>,
+        {
+            match self.$method() {
+                Some(f) => visitor.$visit(f),
+                None => Err(invalid_number()),
+            }
         }
     };
 }
@@ -653,8 +732,8 @@ impl<'de> Deserializer<'de> for Number {
     deserialize_number!(deserialize_u32 => visit_u32);
     deserialize_number!(deserialize_u64 => visit_u64);
     deserialize_number!(deserialize_u128 => visit_u128);
-    deserialize_number!(deserialize_f32 => visit_f32);
-    deserialize_number!(deserialize_f64 => visit_f64);
+    deserialize_number!(deserialize_f32 => visit_f32 => as_f32_lossless);
+    deserialize_number!(deserialize_f64 => visit_f64 => as_f64_lossless);
 
     forward_to_deserialize_any! {
         bool char str string bytes byte_buf option unit unit_struct
@@ -678,8 +757,8 @@ impl<'de> Deserializer<'de> for &Number {
     deserialize_number!(deserialize_u32 => visit_u32);
     deserialize_number!(deserialize_u64 => visit_u64);
     deserialize_number!(deserialize_u128 => visit_u128);
-    deserialize_number!(deserialize_f32 => visit_f32);
-    deserialize_number!(deserialize_f64 => visit_f64);
+    deserialize_number!(deserialize_f32 => visit_f32 => as_f32_lossless);
+    deserialize_number!(deserialize_f64 => visit_f64 => as_f64_lossless);
 
     forward_to_deserialize_any! {
         bool char str string bytes byte_buf option unit unit_struct
@@ -746,7 +825,15 @@ impl From<ParserNumber> for Number {
                 }
                 #[cfg(feature = "arbitrary_precision")]
                 {
-                    zmij::Buffer::new().format_finite(f).to_owned()
+                    if f == f64::INFINITY {
+                        "+#".to_owned()
+                    } else if f == f64::NEG_INFINITY {
+                        "-#".to_owned()
+                    } else if f.is_nan() {
+                        String::default()
+                    } else {
+                        zmij::Buffer::new().format_finite(f).to_owned()
+                    }
                 }
             }
             ParserNumber::U64(u) => {

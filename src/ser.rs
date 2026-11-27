@@ -1253,7 +1253,7 @@ impl<'a, W: io::Write, F: Formatter> ser::Serializer for NumberStrEmitter<'a, W,
         let NumberStrEmitter(serializer) = self;
         serializer
             .formatter
-            .write_number_str(&mut serializer.writer, value)
+            .write_number_str(&mut serializer.writer, value, serializer.after_key)
             .map_err(Error::io)
     }
 
@@ -1791,11 +1791,18 @@ pub trait Formatter {
 
     /// Writes a number that has already been rendered to a string.
     #[inline]
-    fn write_number_str<W>(&mut self, writer: &mut W, value: &str) -> io::Result<()>
+    fn write_number_str<W>(&mut self, writer: &mut W, value: &str, after_key: bool) -> io::Result<()>
     where
         W: ?Sized + io::Write,
     {
-        writer.write_all(value.as_bytes())
+        if value.is_empty() {
+            writer.write_all(b"?")
+        } else {
+            if after_key {
+                tri!(writer.write_all(b" "));
+            }
+            writer.write_all(value.as_bytes())
+        }
     }
 
     /// Called before each series of `write_string_fragment` and
