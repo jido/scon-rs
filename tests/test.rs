@@ -1903,7 +1903,7 @@ fn test_raw_de_surrogate_pair() {
 #[cfg(feature = "preserve_order")]
 #[test]
 fn test_byte_buf_de_multiple() {
-    let s: Vec<ByteBuf> = from_str(r#"["ab\nc", "cd\ne"]"#).unwrap();
+    let s: Vec<ByteBuf> = from_str("[\"ab\nc\", \"cd\ne\"]").unwrap();
     let a = ByteBuf::from(b"ab\nc".to_vec());
     let b = ByteBuf::from(b"cd\ne".to_vec());
     assert_eq!(vec![a, b], s);
