@@ -129,7 +129,7 @@ impl DateTime {
     /// let date4 = DateTime::from_str("2026-09-09T01:02:4");
     /// let date5 = DateTime::from_str("now");
     /// let date6 = DateTime::from_str("20261201 131313");
-    /// let date7 = DateTime::from_str("2026-12-01T13:13:13[]");
+    /// let date7 = DateTime::from_str("2026-12-01T13:13:13[+04:00]x");
     /// let result: Vec<_> = vec![date1, date2, date3, date4, date5, date6, date7].iter().map(Option::is_some).collect();
     /// println!("{:?}", result);
     /// assert!(result == vec![true, true, true, false, false, false, false]);
@@ -192,7 +192,7 @@ impl DateTime {
                 while i < chars.len() && chars[i] != b']' {
                     i += 1;
                 }
-                if i == next + 1 || i == chars.len() {  // no content after '['
+                if i == next + 1 || i + 1 != chars.len() {  // nothing after '[' or ']' isn't last
                     return None;
                 }
             } else {    // unexpected chars
