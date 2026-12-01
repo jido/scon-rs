@@ -409,6 +409,8 @@ pub use crate::ser::{to_string, to_string_pretty, to_vec, to_vec_pretty};
 pub use crate::ser::{to_writer, to_writer_pretty, Serializer};
 #[doc(inline)]
 pub use crate::value::{from_value, to_value, Map, Number, Value};
+#[doc(inline)]
+pub use crate::date::{Date, DateTime};
 
 // We only use our own error type; no need for From conversions provided by the
 // standard library's try! macro. This reduces lines of LLVM IR by 4%.
@@ -440,6 +442,7 @@ mod iter;
 #[cfg(feature = "float_roundtrip")]
 mod lexical;
 mod number;
+mod date;
 mod read;
 
 #[cfg(feature = "raw_value")]
