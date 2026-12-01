@@ -25,6 +25,7 @@ pub struct Number {
 
 #[cfg(not(feature = "arbitrary_precision"))]
 #[derive(Copy, Clone)]
+#[allow(clippy::enum_variant_names)]
 enum N {
     PosInt(u64),
     /// Always less than zero.

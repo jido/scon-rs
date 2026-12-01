@@ -1229,7 +1229,7 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         *first = false;
 
         match peek {
-            Some(b',') | Some(b'\n') => Err(self.peek_error(ErrorCode::TrailingComma)),
+            Some(b',' | b'\n') => Err(self.peek_error(ErrorCode::TrailingComma)),
             Some(c) if c == frame.close() => Ok(false),
             Some(_) => Ok(true),
             None => Err(self.peek_error(frame.expected_more())),
@@ -1295,9 +1295,8 @@ impl<'de, R: Read<'de>> Deserializer<R> {
                         return Err(self.peek_error(ErrorCode::KeyMustBeAString));
                     }
                     self.eat_char();
-                    match enclosing {
-                        Some(o) => self.scratch.push(o.open()), // stash current frame
-                        None => {}
+                    if let Some(o) = enclosing {
+                        self.scratch.push(o.open());    // stash current frame
                     }
                     enclosing = Some(Frame::try_from(c).unwrap());
                     first = true;

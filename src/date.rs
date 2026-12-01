@@ -1,6 +1,5 @@
 use alloc::string::String;
 use alloc::string::ToString;
-use alloc::vec::Vec;
 //use alloc::fmt::Display;
 use serde::ser::{Serialize, Serializer};
 
@@ -40,7 +39,8 @@ enum DT {
 impl Eq for Date {}
 impl Eq for DateTime {}
 
-fn scan_date_part(chars: &Vec<u8>) -> usize {
+/// For a date string, gives the length of the prefix which makes up a date
+fn scan_date_part(chars: &[u8]) -> Option<usize> {
     let mut saved_sep = 0;
     let mut i = 0;
     const MIN_YEARNUM_LEN: usize = 4;
@@ -52,28 +52,28 @@ fn scan_date_part(chars: &Vec<u8>) -> usize {
             b'-' => {
                 if saved_sep <= 1 {
                     if i != 0 && i < saved_sep + MIN_YEARNUM_LEN {
-                        return 0;    // year needs at least 4 digits
+                        return None;
                     }
                     saved_sep = i + 1;
                 } else if i != saved_sep + MONTHNUM_LEN {
-                    return 0;
+                    return None;
                 }
             }
             a if a.is_ascii_digit() => {
                 if saved_sep > 1 && i == saved_sep + MONTHNUM_LEN {
-                    return 0;
+                    return None;
                 }
             }
             _ => {
-                return 0;
+                return None;
             }
         }
         i += 1;
         if saved_sep > 1 && i == saved_sep + MONTHNUM_LEN + 1 + DAYNUM_LEN {
-            return i;
+            return Some(i);
         }
     }
-    0
+    None
 }
 
 impl Date {
@@ -102,11 +102,9 @@ impl Date {
     /// assert!(result == vec![true, true, true, false, false, false, false]);
     /// ```
     pub fn from_str(s: &str) -> Option<Date> {
-        let len = scan_date_part(&s.bytes().collect());  // expecting ASCII
-        if len > 0 && len == s.len() {
-            Some(Date(s.to_string()))
-        } else {
-            None
+        match scan_date_part(s.as_bytes()) {
+            Some(len) if len == s.len() => Some(Date(s.to_string())),
+            _ => None,
         }
     }
 }
@@ -137,19 +135,22 @@ impl DateTime {
     /// assert!(result == vec![true, true, true, false, false, false, false]);
     /// ```
     pub fn from_str(s: &str) -> Option<DateTime> {
-        let chars: Vec<_> = s.bytes().collect();    // expecting ASCII
+        let chars: &[u8] = s.as_bytes();    // expecting ASCII
         const TIMEPART_LEN: usize = 8;
         const OFFSETPART_LEN: usize = 6;
         const HOURNUM_LEN: usize = 2;
         const MINUTENUM_LEN: usize = 2;
 
-        let len = scan_date_part(&chars);
-        if len == 0 || len + TIMEPART_LEN >= chars.len() || chars[len] != b'T' {
-            return None;
-        }
-        let time = len + 1;
+        let time = match scan_date_part(chars) {
+            Some(date_l) if (date_l + TIMEPART_LEN < chars.len() && chars[date_l] == b'T') => {
+                date_l + 1
+            }
+            _ => {
+                return None;
+            }
+        };
+        
         for j in 0..TIMEPART_LEN {
-            assert!(time + j < chars.len());
             let char = chars[time + j];
             if j == HOURNUM_LEN || j == HOURNUM_LEN + 1 + MINUTENUM_LEN {
                 if char != b':' {
@@ -172,7 +173,6 @@ impl DateTime {
         }
         if next + OFFSETPART_LEN <= chars.len() && (chars[next] == b'+' || chars[next] == b'-') { // time offset ±hh:mm
             for j in 1..OFFSETPART_LEN {
-                assert!(next + j < chars.len());
                 let char = chars[next + j];
                 if j == 1 + HOURNUM_LEN {
                     if char != b':' {

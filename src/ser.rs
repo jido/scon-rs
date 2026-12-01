@@ -104,7 +104,7 @@ where
         let mut adapter = Adapter {
             writer: &mut self.writer,
             formatter: &mut self.formatter,
-            quote: quote,
+            quote,
             error: None,
         };
         match write!(adapter, "{}", value) {

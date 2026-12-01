@@ -6,7 +6,6 @@
     clippy::derive_partial_eq_without_eq,
     clippy::excessive_precision,
     clippy::float_cmp,
-    clippy::incompatible_msrv, // https://github.com/rust-lang/rust-clippy/issues/12257
     clippy::items_after_statements,
     clippy::large_digit_groups,
     clippy::let_underscore_untyped,
@@ -648,8 +647,8 @@ where
         // Make sure every prefix is an EOF error, except that a prefix may
         // be a valid number or string.
         let prefix_string = scon_value.is_string() && match s.trim() {
-            bare if bare.chars().next() == Some('`') => true,
-            quoted if quoted.chars().next() == Some('"') && quoted.contains(r#""""#) => true, //"
+            bare if bare.starts_with('`') => true,
+            quoted if quoted.starts_with('"') && quoted.contains(r#""""#) => true, //"
             _ => false,
         };
         if !scon_value.is_number() && !prefix_string {
@@ -2007,9 +2006,8 @@ fn test_scon_pointer_mut() {
 
 #[test]
 fn test_stack_overflow() {
-    let brackets: String = iter::repeat('[')
-        .take(127)
-        .chain(iter::repeat(']').take(127))
+    let brackets: String = iter::repeat_n('[', 127)
+        .chain(iter::repeat_n(']', 127))
         .collect();
     let _: Value = from_str(&brackets).unwrap();
 

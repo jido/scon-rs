@@ -5,10 +5,6 @@ use alloc::vec::Vec;
 use core::fmt::{self, Display};
 use core::result;
 
-pub enum ErrorKind {
-    Other,
-}
-
 // I/O errors can never occur in no-std mode. All our no-std I/O implementations
 // are infallible.
 pub struct Error;
@@ -20,7 +16,7 @@ impl Display for Error {
 }
 
 impl Error {
-    pub(crate) fn new(_kind: ErrorKind, _error: &'static str) -> Error {
+    pub(crate) fn other(_error: &'static str) -> Error {
         Error
     }
 }

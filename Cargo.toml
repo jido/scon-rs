@@ -8,7 +8,7 @@ edition = "2021"
 keywords = ["scon", "serde", "serialization"]
 license = "MIT"
 repository = "https://github.com/jido/scon-rs"
-rust-version = "1.71"
+rust-version = "1.85"
 
 [dependencies]
 foldhash = { version = "0.2", optional = true, default-features = false }

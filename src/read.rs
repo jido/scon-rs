@@ -443,7 +443,7 @@ where
         }
         
         let s = tri!(as_str(self, scratch.as_slice()));
-        return Ok((Reference::Copied(s), shorthand));
+        Ok((Reference::Copied(s), shorthand))
     }
 
     fn parse_str_raw<'s>(
