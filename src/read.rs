@@ -16,8 +16,6 @@ use crate::iter::LineColIterator;
 use crate::raw::BorrowedRawDeserializer;
 #[cfg(all(feature = "raw_value", feature = "std"))]
 use crate::raw::OwnedRawDeserializer;
-#[cfg(all(feature = "raw_value", feature = "std"))]
-use alloc::string::String;
 #[cfg(feature = "raw_value")]
 use serde::de::Visitor;
 
@@ -278,16 +276,18 @@ where
     ) -> Result<&'s [u8]>
     {
         loop {
-            let ch = tri!(next_or_eof(self));
-            match ch {
-                b' ' | b'\t' | b'\r' | b'\n' | b']' | b'}' | b',' => {
-                    self.ch = Some(ch); // push char back
+            match tri!(self.peek()) {
+                None | Some(b' ' | b'\t' | b'\r' | b'\n' | b']' | b'}' | b',') => {
+                    if scratch.is_empty() {
+                        return error(self, ErrorCode::ExpectedSomeValue);
+                    }
                     return Ok(scratch.as_slice());
                 }
-                0..b' ' | b'\x7F' => {
+                Some(0..b' ' | b'\x7F') => {
                     return error(self, ErrorCode::ControlCharacterWhileParsingString);
                 }
-                _ => {
+                Some(ch) => {
+                    self.discard();
                     scratch.push(ch);
                 }
             }
@@ -300,21 +300,25 @@ where
     ) -> Result<bool>
     {
         loop {
-            let ch = tri!(next_or_eof(self));
-            match ch {
-                b':' => {
-                    self.ch = Some(ch);
+            match tri!(self.peek()) {
+                Some(b':') => {
+                    if scratch.is_empty() {
+                        return error(self, ErrorCode::ExpectedSomeValue);
+                    }
                     return Ok(true);
                 }
-                b' ' | b'*' | b'~' | b'/' | b'?' | b'"' | b'^' | //"
-                b'<' | b'[' | b']' | b'{' | b'}' | b',' => {
-                    self.ch = Some(ch); // push char back
+                None | Some(b' ' | b'*' | b'~' | b'/' | b'?' | b'"' | b'^' | //"
+                        b'<' | b'[' | b']' | b'{' | b'}' | b',') => {
+                    if scratch.is_empty() {
+                        return error(self, ErrorCode::ExpectedSomeValue);
+                    }
                     return Ok(false);
                 }
-                0..b' ' | b'\x7F' => {
+                Some(0..b' ' | b'\x7F') => {
                     return error(self, ErrorCode::ControlCharacterWhileParsingString);
                 }
-                _ => {
+                Some(ch) => {
+                    self.discard();
                     scratch.push(ch);
                 }
             }

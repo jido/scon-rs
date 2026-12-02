@@ -62,8 +62,8 @@ fn invalid_utf8_raw_value_matches_value() {
 #[test]
 fn invalid_utf8_in_multiline_raw_value() {
     for (input, line, column) in [
-        (b"[\n \"\xff\",\n 0\n]".as_slice(), 2, 3),
-        (b" \n  [\"\xff\",\n 0\n]".as_slice(), 2, 5),
+        (b"[\n \"\xff\"\n 0\n]".as_slice(), 2, 3),
+        (b" \n  [\"\xff\"\n 0\n]".as_slice(), 2, 5),
     ] {
         let err = serde_scon::from_slice::<Box<serde_scon::value::RawValue>>(input)
             .unwrap_err();

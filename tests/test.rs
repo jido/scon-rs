@@ -2472,14 +2472,14 @@ fn test_borrowed_raw_value() {
     assert_eq!(scon!({a 1, b{foo 2}, c 3}), wrapper_to_value);
 
     let array_from_str: Vec<&RawValue> =
-        serde_scon::from_str(r#"["a", 42, {foo"bar"}, /]"#).unwrap();
+        serde_scon::from_str(r#"[`a, 42, {foo"bar"}, /]"#).unwrap();
     assert_eq!("`a", array_from_str[0].get());
     assert_eq!("42", array_from_str[1].get());
-    assert_eq!("{foo bar}", array_from_str[2].get());
+    assert_eq!("{foo\"bar\"}", array_from_str[2].get());
     assert_eq!("/", array_from_str[3].get());
 
     let array_to_string = serde_scon::to_string(&array_from_str).unwrap();
-    assert_eq!("[`a,42,{foo bar},/]", array_to_string);
+    assert_eq!("[`a,42,{foo\"bar\"},/]", array_to_string);
 }
 
 #[cfg(feature = "raw_value")]

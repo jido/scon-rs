@@ -1441,6 +1441,28 @@ impl<'de, R: Read<'de>> Deserializer<R> {
     }
 
     #[cfg(feature = "raw_value")]
+    fn deserialize_raw_key<V>(&mut self, visitor: V) -> Result<V::Value>
+    where
+        V: de::Visitor<'de>,
+    {
+        tri!(self.parse_whitespace());
+        self.read.begin_raw_buffering();
+        match tri!(self.peek()) {
+            Some(b'\'') => {
+                self.eat_char();
+                tri!(self.read.ignore_key());
+            }
+            Some(_) => {
+                tri!(self.read.ignore_bare_key());
+            }
+            None => {
+                return Err(self.peek_error(ErrorCode::EofWhileParsingValue));
+            }
+        }
+        self.read.end_raw_buffering(visitor)
+    }
+
+    #[cfg(feature = "raw_value")]
     fn deserialize_raw_value<V>(&mut self, visitor: V) -> Result<V::Value>
     where
         V: de::Visitor<'de>,
@@ -2462,7 +2484,7 @@ where
         #[cfg(feature = "raw_value")]
         {
             if name == crate::raw::TOKEN {
-                return self.de.deserialize_raw_value(visitor);
+                return self.de.deserialize_raw_key(visitor);
             }
         }
 

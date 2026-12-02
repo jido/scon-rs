@@ -1,4 +1,4 @@
-/// Construct a `serde_scon::Value` from a JSON literal.
+/// Construct a `serde_scon::Value` from a Scon literal.
 ///
 /// ```
 /// # use serde_scon::scon;
@@ -16,7 +16,7 @@
 /// });
 /// ```
 ///
-/// Variables or expressions can be interpolated into the JSON literal. Any type
+/// Variables or expressions can be interpolated into the Scon literal. Any type
 /// interpolated into an array element or object value must implement Serde's
 /// `Serialize` trait, while any type interpolated into an object key must
 /// implement `Into<String>`. If the `Serialize` implementation of the
@@ -58,9 +58,7 @@ macro_rules! scon {
     };
 }
 
-// Rocket relies on this because they export their own `scon!` with a different
-// doc comment than ours, and various Rust bugs prevent them from calling our
-// `scon!` from their `scon!` so they call `scon_internal!` directly. Check with
+// Original comment says: Check with Rocket's
 // @SergioBenitez before making breaking changes to this macro.
 //
 // Changes are fine as long as `scon_internal!` does not call any new helper
@@ -225,19 +223,6 @@ macro_rules! scon_internal {
         // "unexpected end of macro invocation"
         $crate::scon_internal!();
     };
-    /*
-    // Missing colon and value for last entry. Trigger a reasonable error
-    // message.
-    (@object $object:ident ($($key:tt)+) () $copy:tt) => {
-        // "unexpected end of macro invocation"
-        $crate::scon_internal!();
-    };
-
-    // Misplaced colon. Trigger a reasonable error message.
-    (@object $object:ident () (: $($rest:tt)*) ($colon:tt $($copy:tt)*)) => {
-        // Takes no arguments so "no rules expected the token `:`".
-        $crate::scon_unexpected!($colon);
-    };*/
 
     // Found a colon inside a key. Trigger a reasonable error message.
     (@object $object:ident ($($key:tt)*) (: $($rest:tt)*) ($colon:tt $($copy:tt)*)) => {
@@ -313,16 +298,6 @@ macro_rules! scon_internal {
     // Must be below every other rule.
     ($other:expr) => {
         $crate::to_value(&$other).unwrap()
-    };
-}
-
-// Used by old versions of Rocket.
-// Unused since https://github.com/rwf2/Rocket/commit/c74bcfd40a47b35330db6cafb88e4f3da83e0d17
-#[macro_export]
-#[doc(hidden)]
-macro_rules! scon_internal_vec {
-    ($($content:tt)*) => {
-        vec![$($content)*]
     };
 }
 

@@ -12,7 +12,7 @@ use serde::de::{
 use serde::forward_to_deserialize_any;
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 
-/// Reference to a range of bytes encompassing a single valid JSON value in the
+/// Reference to a range of bytes encompassing a single valid Scon value in the
 /// input data.
 ///
 /// A `RawValue` can be used to defer parsing parts of a payload until later,
@@ -24,19 +24,19 @@ use serde::ser::{Serialize, SerializeStruct, Serializer};
 ///
 /// # Note
 ///
-/// `RawValue` is only available if serde\_json is built with the `"raw_value"`
+/// `RawValue` is only available if serde\_scon is built with the `"raw_value"`
 /// feature.
 ///
 /// ```toml
 /// [dependencies]
-/// serde_json = { version = "1.0", features = ["raw_value"] }
+/// serde_scon = { version = "1.0", features = ["raw_value"] }
 /// ```
 ///
 /// # Example
 ///
 /// ```
 /// use serde::{Deserialize, Serialize};
-/// use serde_json::{Result, value::RawValue};
+/// use serde_scon::{Result, value::RawValue};
 ///
 /// #[derive(Deserialize)]
 /// struct Input<'a> {
@@ -50,27 +50,28 @@ use serde::ser::{Serialize, SerializeStruct, Serializer};
 ///     info: (u32, &'a RawValue),
 /// }
 ///
-/// // Efficiently rearrange JSON input containing separate "code" and "payload"
+/// // Efficiently rearrange Scon input containing separate "code" and "payload"
 /// // keys into a single "info" key holding an array of code and payload.
 /// //
-/// // This could be done equivalently using serde_json::Value as the type for
+/// // This could be done equivalently using serde_scon::Value as the type for
 /// // payload, but &RawValue will perform better because it does not require
 /// // memory allocation. The correct range of bytes is borrowed from the input
 /// // data and pasted verbatim into the output.
 /// fn rearrange(input: &str) -> Result<String> {
-///     let input: Input = serde_json::from_str(input)?;
+///     let input: Input = serde_scon::from_str(input)?;
 ///
 ///     let output = Output {
 ///         info: (input.code, input.payload),
 ///     };
 ///
-///     serde_json::to_string(&output)
+///     serde_scon::to_string(&output)
 /// }
 ///
 /// fn main() -> Result<()> {
-///     let out = rearrange(r#" {"code": 200, "payload": {}} "#)?;
+///     let out = rearrange("{ code 200, payload{} }")?;
+///     println!("{}", out);
 ///
-///     assert_eq!(out, r#"{"info":[200,{}]}"#);
+///     assert_eq!(out, "{info[200,{}]}");
 ///
 ///     Ok(())
 /// }
@@ -82,7 +83,7 @@ use serde::ser::{Serialize, SerializeStruct, Serializer};
 ///
 /// ```
 /// # use serde::Deserialize;
-/// # use serde_json::value::RawValue;
+/// # use serde_scon::value::RawValue;
 /// #
 /// #[derive(Deserialize)]
 /// struct SomeStruct<'a> {
@@ -92,20 +93,20 @@ use serde::ser::{Serialize, SerializeStruct, Serializer};
 /// ```
 ///
 /// The borrowed form is suitable when deserializing through
-/// [`serde_json::from_str`] and [`serde_json::from_slice`] which support
+/// [`serde_scon::from_str`] and [`serde_scon::from_slice`] which support
 /// borrowing from the input data without memory allocation.
 ///
-/// When deserializing through [`serde_json::from_reader`] you will need to use
+/// When deserializing through [`serde_scon::from_reader`] you will need to use
 /// the boxed form of `RawValue` instead. This is almost as efficient but
 /// involves buffering the raw value from the I/O stream into memory.
 ///
-/// [`serde_json::from_str`]: crate::from_str
-/// [`serde_json::from_slice`]: crate::from_slice
-/// [`serde_json::from_reader`]: crate::from_reader
+/// [`serde_scon::from_str`]: crate::from_str
+/// [`serde_scon::from_slice`]: crate::from_slice
+/// [`serde_scon::from_reader`]: crate::from_reader
 ///
 /// ```
 /// # use serde::Deserialize;
-/// # use serde_json::value::RawValue;
+/// # use serde_scon::value::RawValue;
 /// #
 /// #[derive(Deserialize)]
 /// struct SomeStruct {
@@ -115,16 +116,16 @@ use serde::ser::{Serialize, SerializeStruct, Serializer};
 #[cfg_attr(docsrs, doc(cfg(feature = "raw_value")))]
 #[repr(transparent)]
 pub struct RawValue {
-    json: str,
+    scon: str,
 }
 
 impl RawValue {
-    const fn from_borrowed(json: &str) -> &Self {
-        unsafe { mem::transmute::<&str, &RawValue>(json) }
+    const fn from_borrowed(scon: &str) -> &Self {
+        unsafe { mem::transmute::<&str, &RawValue>(scon) }
     }
 
-    fn from_owned(json: Box<str>) -> Box<Self> {
-        unsafe { mem::transmute::<Box<str>, Box<RawValue>>(json) }
+    fn from_owned(scon: Box<str>) -> Box<Self> {
+        unsafe { mem::transmute::<Box<str>, Box<RawValue>>(scon) }
     }
 
     fn into_owned(raw_value: Box<Self>) -> Box<str> {
@@ -142,7 +143,7 @@ impl ToOwned for RawValue {
     type Owned = Box<RawValue>;
 
     fn to_owned(&self) -> Self::Owned {
-        RawValue::from_owned(self.json.to_owned().into_boxed_str())
+        RawValue::from_owned(self.scon.to_owned().into_boxed_str())
     }
 }
 
@@ -156,54 +157,54 @@ impl Debug for RawValue {
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         formatter
             .debug_tuple("RawValue")
-            .field(&format_args!("{}", &self.json))
+            .field(&format_args!("{}", &self.scon))
             .finish()
     }
 }
 
 impl Display for RawValue {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(&self.json)
+        f.write_str(&self.scon)
     }
 }
 
 impl RawValue {
-    /// A constant RawValue with the JSON value `null`.
-    pub const NULL: &'static RawValue = RawValue::from_borrowed("null");
-    /// A constant RawValue with the JSON value `true`.
-    pub const TRUE: &'static RawValue = RawValue::from_borrowed("true");
-    /// A constant RawValue with the JSON value `false`.
-    pub const FALSE: &'static RawValue = RawValue::from_borrowed("false");
+    /// A constant RawValue with the Scon value null.
+    pub const NULL: &'static RawValue = RawValue::from_borrowed("/");
+    /// A constant RawValue with the Scon value true.
+    pub const TRUE: &'static RawValue = RawValue::from_borrowed("*");
+    /// A constant RawValue with the Scon value false.
+    pub const FALSE: &'static RawValue = RawValue::from_borrowed("~");
 
-    /// Convert an owned `String` of JSON data to an owned `RawValue`.
+    /// Convert an owned `String` of Scon data to an owned `RawValue`.
     ///
-    /// This function is equivalent to `serde_json::from_str::<Box<RawValue>>`
+    /// This function is equivalent to `serde_scon::from_str::<Box<RawValue>>`
     /// except that we avoid an allocation and memcpy if both of the following
     /// are true:
     ///
     /// - the input has no leading or trailing whitespace, and
     /// - the input has capacity equal to its length.
-    pub fn from_string(json: String) -> Result<Box<Self>, Error> {
-        let borrowed = tri!(crate::from_str::<&Self>(&json));
-        if borrowed.json.len() < json.len() {
+    pub fn from_string(scon: String) -> Result<Box<Self>, Error> {
+        let borrowed = tri!(crate::from_str::<&Self>(&scon));
+        if borrowed.scon.len() < scon.len() {
             return Ok(borrowed.to_owned());
         }
-        Ok(Self::from_owned(json.into_boxed_str()))
+        Ok(Self::from_owned(scon.into_boxed_str()))
     }
 
-    /// Convert an owned `String` of JSON data to an owned `RawValue` without
-    /// checking that it contains valid JSON.
+    /// Convert an owned `String` of Scon data to an owned `RawValue` without
+    /// checking that it contains valid Scon.
     ///
     /// This is the unchecked counterpart of [`RawValue::from_string`], for
-    /// strings that are already known to be valid JSON, such as the output of
-    /// another JSON serializer. Unlike `from_string`, it does not re-parse the
+    /// strings that are already known to be valid Scon, such as the output of
+    /// another Scon serializer. Unlike `from_string`, it does not re-parse the
     /// string; the only cost is `String::into_boxed_str`.
     ///
     /// # Safety
     ///
-    /// The string passed in must contain a single well-formed JSON value with
+    /// The string passed in must contain a single well-formed Scon value with
     /// no leading or trailing whitespace. `RawValue` is written verbatim into
-    /// JSON output wherever it is embedded, and other code (including unsafe
+    /// Scon output wherever it is embedded, and other code (including unsafe
     /// code) is allowed to rely on `RawValue` upholding this invariant, in the
     /// same way that unsafe code may rely on `str` containing valid UTF-8.
     ///
@@ -214,33 +215,33 @@ impl RawValue {
     /// # Example
     ///
     /// ```
-    /// use serde_json::value::RawValue;
+    /// use serde_scon::value::RawValue;
     ///
-    /// let json = serde_json::to_string(&[1, 2, 3])?;
+    /// let scon = serde_scon::to_string(&[1, 2, 3])?;
     ///
-    /// // SAFETY: `json` was produced by serde_json's own serializer, so it is
-    /// // a single well-formed JSON value without surrounding whitespace.
-    /// let raw = unsafe { RawValue::from_string_unchecked(json) };
+    /// // SAFETY: `scon` was produced by serde_scon's own serializer, so it is
+    /// // a single well-formed Scon value without surrounding whitespace.
+    /// let raw = unsafe { RawValue::from_string_unchecked(scon) };
     ///
     /// assert_eq!(raw.get(), "[1,2,3]");
-    /// # Ok::<(), serde_json::Error>(())
+    /// # Ok::<(), serde_scon::Error>(())
     /// ```
-    pub unsafe fn from_string_unchecked(json: String) -> Box<Self> {
+    pub unsafe fn from_string_unchecked(scon: String) -> Box<Self> {
         debug_assert!(
-            crate::from_str::<&Self>(&json).is_ok_and(|v| v.json.len() == json.len()),
-            "from_string_unchecked: input is not a single well-formed JSON value \
+            crate::from_str::<&Self>(&scon).is_ok_and(|v| v.scon.len() == scon.len()),
+            "from_string_unchecked: input is not a single well-formed Scon value \
              with no leading or trailing whitespace",
         );
-        Self::from_owned(json.into_boxed_str())
+        Self::from_owned(scon.into_boxed_str())
     }
 
-    /// Access the JSON text underlying a raw value.
+    /// Access the Scon text underlying a raw value.
     ///
     /// # Example
     ///
     /// ```
     /// use serde::Deserialize;
-    /// use serde_json::{Result, value::RawValue};
+    /// use serde_scon::{Result, value::RawValue};
     ///
     /// #[derive(Deserialize)]
     /// struct Response<'a> {
@@ -250,11 +251,11 @@ impl RawValue {
     /// }
     ///
     /// fn process(input: &str) -> Result<()> {
-    ///     let response: Response = serde_json::from_str(input)?;
+    ///     let response: Response = serde_scon::from_str(input)?;
     ///
     ///     let payload = response.payload.get();
     ///     if payload.starts_with('{') {
-    ///         // handle a payload which is a JSON map
+    ///         // handle a payload which is a Scon map
     ///     } else {
     ///         // handle any other type
     ///     }
@@ -263,12 +264,12 @@ impl RawValue {
     /// }
     ///
     /// fn main() -> Result<()> {
-    ///     process(r#" {"code": 200, "payload": {}} "#)?;
+    ///     process("{ code 200, payload{} }")?;
     ///     Ok(())
     /// }
     /// ```
     pub fn get(&self) -> &str {
-        &self.json
+        &self.scon
     }
 }
 
@@ -293,7 +294,7 @@ impl From<Box<RawValue>> for Box<str> {
 ///
 /// // Local crate
 /// use serde::Serialize;
-/// use serde_json::value::{to_raw_value, RawValue};
+/// use serde_scon::value::{to_raw_value, RawValue};
 ///
 /// #[derive(Serialize)]
 /// struct MyExtraData {
@@ -307,11 +308,11 @@ impl From<Box<RawValue>> for Box<str> {
 ///     extra_data: to_raw_value(&MyExtraData { a: 1, b: 2 }).unwrap(),
 /// };
 /// # assert_eq!(
-/// #     serde_json::to_value(my_thing).unwrap(),
-/// #     serde_json::json!({
-/// #         "foo": "FooVal",
-/// #         "bar": null,
-/// #         "extra_data": { "a": 1, "b": 2 }
+/// #     serde_scon::to_value(my_thing).unwrap(),
+/// #     serde_scon::scon!({
+/// #         foo "FooVal",
+/// #         bar /,
+/// #         extra_data { a 1, b 2 },
 /// #     })
 /// # );
 /// ```
@@ -328,18 +329,18 @@ impl From<Box<RawValue>> for Box<str> {
 /// let mut map = BTreeMap::new();
 /// map.insert(vec![32, 64], "x86");
 ///
-/// println!("{}", serde_json::value::to_raw_value(&map).unwrap_err());
+/// println!("{}", serde_scon::value::to_raw_value(&map).unwrap_err());
 /// ```
 #[cfg_attr(docsrs, doc(cfg(feature = "raw_value")))]
 pub fn to_raw_value<T>(value: &T) -> Result<Box<RawValue>, Error>
 where
     T: ?Sized + Serialize,
 {
-    let json_string = tri!(crate::to_string(value));
-    Ok(RawValue::from_owned(json_string.into_boxed_str()))
+    let scon_string = tri!(crate::to_string(value));
+    Ok(RawValue::from_owned(scon_string.into_boxed_str()))
 }
 
-pub const TOKEN: &str = "$serde_json::private::RawValue";
+pub const TOKEN: &str = "$serde_scon::private::RawValue";
 
 impl Serialize for RawValue {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
@@ -347,7 +348,7 @@ impl Serialize for RawValue {
         S: Serializer,
     {
         let mut s = tri!(serializer.serialize_struct(TOKEN, 1));
-        tri!(s.serialize_field(TOKEN, &self.json));
+        tri!(s.serialize_field(TOKEN, &self.scon));
         s.end()
     }
 }
@@ -363,7 +364,7 @@ impl<'de: 'a, 'a> Deserialize<'de> for &'a RawValue {
             type Value = &'de RawValue;
 
             fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-                write!(formatter, "any valid JSON value")
+                write!(formatter, "any valid Scon value")
             }
 
             fn visit_map<V>(self, mut visitor: V) -> Result<Self::Value, V::Error>
@@ -393,7 +394,7 @@ impl<'de> Deserialize<'de> for Box<RawValue> {
             type Value = Box<RawValue>;
 
             fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-                write!(formatter, "any valid JSON value")
+                write!(formatter, "any valid Scon value")
             }
 
             fn visit_map<V>(self, mut visitor: V) -> Result<Self::Value, V::Error>
@@ -593,154 +594,154 @@ impl<'de> Deserializer<'de> for &'de RawValue {
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_any(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_any(visitor)
     }
 
     fn deserialize_bool<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_bool(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_bool(visitor)
     }
 
     fn deserialize_i8<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_i8(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_i8(visitor)
     }
 
     fn deserialize_i16<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_i16(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_i16(visitor)
     }
 
     fn deserialize_i32<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_i32(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_i32(visitor)
     }
 
     fn deserialize_i64<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_i64(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_i64(visitor)
     }
 
     fn deserialize_i128<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_i128(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_i128(visitor)
     }
 
     fn deserialize_u8<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_u8(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_u8(visitor)
     }
 
     fn deserialize_u16<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_u16(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_u16(visitor)
     }
 
     fn deserialize_u32<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_u32(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_u32(visitor)
     }
 
     fn deserialize_u64<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_u64(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_u64(visitor)
     }
 
     fn deserialize_u128<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_u128(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_u128(visitor)
     }
 
     fn deserialize_f32<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_f32(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_f32(visitor)
     }
 
     fn deserialize_f64<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_f64(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_f64(visitor)
     }
 
     fn deserialize_char<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_char(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_char(visitor)
     }
 
     fn deserialize_str<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_str(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_str(visitor)
     }
 
     fn deserialize_string<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_string(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_string(visitor)
     }
 
     fn deserialize_bytes<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_bytes(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_bytes(visitor)
     }
 
     fn deserialize_byte_buf<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_byte_buf(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_byte_buf(visitor)
     }
 
     fn deserialize_option<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_option(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_option(visitor)
     }
 
     fn deserialize_unit<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_unit(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_unit(visitor)
     }
 
     fn deserialize_unit_struct<V>(self, name: &'static str, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_unit_struct(name, visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_unit_struct(name, visitor)
     }
 
     fn deserialize_newtype_struct<V>(
@@ -751,21 +752,21 @@ impl<'de> Deserializer<'de> for &'de RawValue {
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_newtype_struct(name, visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_newtype_struct(name, visitor)
     }
 
     fn deserialize_seq<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_seq(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_seq(visitor)
     }
 
     fn deserialize_tuple<V>(self, len: usize, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_tuple(len, visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_tuple(len, visitor)
     }
 
     fn deserialize_tuple_struct<V>(
@@ -777,14 +778,14 @@ impl<'de> Deserializer<'de> for &'de RawValue {
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_tuple_struct(name, len, visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_tuple_struct(name, len, visitor)
     }
 
     fn deserialize_map<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_map(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_map(visitor)
     }
 
     fn deserialize_struct<V>(
@@ -796,7 +797,7 @@ impl<'de> Deserializer<'de> for &'de RawValue {
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_struct(name, fields, visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_struct(name, fields, visitor)
     }
 
     fn deserialize_enum<V>(
@@ -808,20 +809,20 @@ impl<'de> Deserializer<'de> for &'de RawValue {
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_enum(name, variants, visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_enum(name, variants, visitor)
     }
 
     fn deserialize_identifier<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_identifier(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_identifier(visitor)
     }
 
     fn deserialize_ignored_any<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: Visitor<'de>,
     {
-        crate::Deserializer::from_str(&self.json).deserialize_ignored_any(visitor)
+        crate::Deserializer::from_str(&self.scon).deserialize_ignored_any(visitor)
     }
 }
